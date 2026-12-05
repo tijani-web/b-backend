@@ -10,7 +10,7 @@ export interface AssetData {
   lastUpdated?: number;
 }
 
-// Full catalogue of supported crypto pairs on Binance (mapped to *USDT)
+// Full catalogue of supported crypto pairs
 const CRYPTO_PAIRS = [
   'BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'AVAX', 'MATIC', 'DOT',
   'LTC', 'LINK', 'UNI', 'NEAR', 'SUI', 'APT', 'TRX', 'TON', 'PEPE', 'SHIB',
@@ -18,30 +18,125 @@ const CRYPTO_PAIRS = [
   'EOS', 'SAND', 'MANA', 'AXS', 'FTM', 'THETA', 'EGLD', 'GRT', 'CRV', 'DYDX',
   'GMX', '1INCH', 'CHZ', 'BAT', 'OP', 'ARB', 'BONK', 'WIF', 'RNDR', 'FET',
   'WLD', 'PYTH', 'JTO', 'STX', 'IMX', 'DASH', 'ZEC', 'QNT', 'SUSHI', 'COMP',
-  'MKR', 'SNX', 'LDO', 'KSM', 'VET', 'XMR', 'FLOW', 'ONE', 'XTZ', 'CAKE'
+  'MKR', 'SNX', 'LDO', 'KSM', 'VET', 'XMR', 'FLOW', 'ONE', 'XTZ', 'CAKE',
+  'CRO', 'HOT', 'ZIL', 'ENJ', 'GNO', 'RPL', 'BAL', 'YFI', 'KAS'
 ];
 
-// Baseline fallbacks for initial startup if network is unavailable
+const SYMBOL_ALIASES: Record<string, string> = {
+  SOLANA: 'SOL',
+  BITCOIN: 'BTC',
+  ETHEREUM: 'ETH',
+  TETHER: 'USDT',
+  POL: 'MATIC',
+  RENDER: 'RNDR',
+};
+
+const COINGECKO_ID_MAP: Record<string, string> = {
+  bitcoin: 'BTC',
+  ethereum: 'ETH',
+  binancecoin: 'BNB',
+  solana: 'SOL',
+  ripple: 'XRP',
+  cardano: 'ADA',
+  'avalanche-2': 'AVAX',
+  dogecoin: 'DOGE',
+  polkadot: 'DOT',
+  'matic-network': 'MATIC',
+  'shiba-inu': 'SHIB',
+  litecoin: 'LTC',
+  chainlink: 'LINK',
+  uniswap: 'UNI',
+  cosmos: 'ATOM',
+  stellar: 'XLM',
+  algorand: 'ALGO',
+  aave: 'AAVE',
+  'bitcoin-cash': 'BCH',
+  'ethereum-classic': 'ETC',
+  filecoin: 'FIL',
+  'internet-computer': 'ICP',
+  vechain: 'VET',
+  'hedera-hashgraph': 'HBAR',
+  eos: 'EOS',
+  monero: 'XMR',
+  near: 'NEAR',
+  'the-sandbox': 'SAND',
+  decentraland: 'MANA',
+  'axie-infinity': 'AXS',
+  'crypto-com-chain': 'CRO',
+  fantom: 'FTM',
+  'elrond-erd-2': 'EGLD',
+  'the-graph': 'GRT',
+  flow: 'FLOW',
+  'theta-token': 'THETA',
+  kusama: 'KSM',
+  harmony: 'ONE',
+  zcash: 'ZEC',
+  dash: 'DASH',
+  tezos: 'XTZ',
+  'quant-network': 'QNT',
+  'pancakeswap-token': 'CAKE',
+  sushi: 'SUSHI',
+  'compound-governance-token': 'COMP',
+  maker: 'MKR',
+  havven: 'SNX',
+  'curve-dao-token': 'CRV',
+  'lido-dao': 'LDO',
+  optimism: 'OP',
+  arbitrum: 'ARB',
+  sui: 'SUI',
+  aptos: 'APT',
+  'injective-protocol': 'INJ',
+  tron: 'TRX',
+  'the-open-network': 'TON',
+  pepe: 'PEPE',
+  bonk: 'BONK',
+  dogwifcoin: 'WIF',
+  'render-token': 'RNDR',
+  'fetch-ai': 'FET',
+  'worldcoin-wld': 'WLD',
+  'pyth-network': 'PYTH',
+  'jito-governance-token': 'JTO',
+  blockstack: 'STX',
+  'immutable-x': 'IMX',
+  gnosis: 'GNO',
+  'rocket-pool': 'RPL',
+  dydx: 'DYDX',
+  gmx: 'GMX',
+  balancer: 'BAL',
+  'yearn-finance': 'YFI',
+  '1inch': '1INCH',
+  chiliz: 'CHZ',
+  holotoken: 'HOT',
+  zilliqa: 'ZIL',
+  enjincoin: 'ENJ',
+  'basic-attention-token': 'BAT',
+  kaspa: 'KAS',
+};
+
+// Baseline fallbacks for initial startup only if upstream network is unavailable
 const BASELINE_FALLBACKS: Record<string, { price: number; change24h: number; high24h: number; low24h: number; volume24h: number }> = {
-  BTC:   { price: 61600, change24h: -1.45, high24h: 62800, low24h: 61200, volume24h: 19450 },
-  ETH:   { price: 1745,  change24h: -0.90, high24h: 1790,  low24h: 1730,  volume24h: 182000 },
-  SOL:   { price: 72.5,  change24h: -0.80, high24h: 75.0,  low24h: 71.5,  volume24h: 890000 },
-  BNB:   { price: 576,   change24h: -0.20, high24h: 585,   low24h: 570,   volume24h: 98000 },
-  XRP:   { price: 0.95,  change24h: -1.30, high24h: 0.98,  low24h: 0.93,  volume24h: 4500000 },
-  DOGE:  { price: 0.057, change24h: -1.80, high24h: 0.060, low24h: 0.055, volume24h: 12000000 },
-  ADA:   { price: 0.15,  change24h: -0.60, high24h: 0.155, low24h: 0.145, volume24h: 3400000 },
-  AVAX:  { price: 6.9,   change24h: -1.25, high24h: 7.2,   low24h: 6.7,   volume24h: 780000 },
-  DOT:   { price: 0.70,  change24h: -1.50, high24h: 0.74,  low24h: 0.68,  volume24h: 560000 },
-  LTC:   { price: 41.8,  change24h: -4.60, high24h: 44.0,  low24h: 41.0,  volume24h: 420000 },
-  LINK:  { price: 8.88,  change24h: -1.80, high24h: 9.15,  low24h: 8.70,  volume24h: 650000 },
-  TRX:   { price: 0.31,  change24h: 0.35,  high24h: 0.32,  low24h: 0.30,  volume24h: 8900000 },
-  TON:   { price: 1.01,  change24h: 0.12,  high24h: 1.05,  low24h: 0.98,  volume24h: 1200000 },
-  SUI:   { price: 0.70,  change24h: -2.50, high24h: 0.73,  low24h: 0.68,  volume24h: 3100000 },
-  NEAR:  { price: 3.21,  change24h: -1.85, high24h: 3.35,  low24h: 3.15,  volume24h: 1450000 },
-  PEPE:  { price: 0.0000075, change24h: -2.40, high24h: 0.0000080, low24h: 0.0000070, volume24h: 85000000 },
-  SHIB:  { price: 0.0000095, change24h: -1.80, high24h: 0.0000100, low24h: 0.0000090, volume24h: 45000000 },
-  USDT:  { price: 1.00,  change24h: 0.00, high24h: 1.00,  low24h: 1.00,  volume24h: 500000000 },
-  USDC:  { price: 1.00,  change24h: 0.00, high24h: 1.00,  low24h: 1.00,  volume24h: 300000000 },
+  BTC:   { price: 44730, change24h: 0.0, high24h: 45400, low24h: 44000, volume24h: 19450 },
+  ETH:   { price: 1411,  change24h: 0.0, high24h: 1440,  low24h: 1380,  volume24h: 182000 },
+  SOL:   { price: 72.5,  change24h: 0.0, high24h: 75.0,  low24h: 71.5,  volume24h: 890000 },
+  BNB:   { price: 412,   change24h: 0.0, high24h: 420,   low24h: 405,   volume24h: 98000 },
+  XRP:   { price: 0.95,  change24h: 0.0, high24h: 0.98,  low24h: 0.93,  volume24h: 4500000 },
+  DOGE:  { price: 0.057, change24h: 0.0, high24h: 0.060, low24h: 0.055, volume24h: 12000000 },
+  ADA:   { price: 0.15,  change24h: 0.0, high24h: 0.155, low24h: 0.145, volume24h: 3400000 },
+  AVAX:  { price: 6.9,   change24h: 0.0, high24h: 7.2,   low24h: 6.7,   volume24h: 780000 },
+  DOT:   { price: 0.70,  change24h: 0.0, high24h: 0.74,  low24h: 0.68,  volume24h: 560000 },
+  LTC:   { price: 41.8,  change24h: 0.0, high24h: 44.0,  low24h: 41.0,  volume24h: 420000 },
+  LINK:  { price: 8.88,  change24h: 0.0, high24h: 9.15,  low24h: 8.70,  volume24h: 650000 },
+  TRX:   { price: 0.31,  change24h: 0.0, high24h: 0.32,  low24h: 0.30,  volume24h: 8900000 },
+  TON:   { price: 1.01,  change24h: 0.0, high24h: 1.05,  low24h: 0.98,  volume24h: 1200000 },
+  SUI:   { price: 0.70,  change24h: 0.0, high24h: 0.73,  low24h: 0.68,  volume24h: 3100000 },
+  NEAR:  { price: 3.21,  change24h: 0.0, high24h: 3.35,  low24h: 3.15,  volume24h: 1450000 },
+  ETC:   { price: 4.39,  change24h: 0.0, high24h: 4.50,  low24h: 4.25,  volume24h: 450000 },
+  WLD:   { price: 0.187, change24h: 0.0, high24h: 0.195, low24h: 0.180, volume24h: 620000 },
+  FIL:   { price: 0.391, change24h: 0.0, high24h: 0.41,  low24h: 0.38,  volume24h: 510000 },
+  ICP:   { price: 1.49,  change24h: 0.0, high24h: 1.54,  low24h: 1.44,  volume24h: 430000 },
+  BCH:   { price: 169.7, change24h: 0.0, high24h: 173.0, low24h: 166.0, volume24h: 210000 },
+  USDT:  { price: 1.00,  change24h: 0.00, high24h: 1.00, low24h: 1.00,  volume24h: 500000000 },
+  USDC:  { price: 1.00,  change24h: 0.00, high24h: 1.00, low24h: 1.00,  volume24h: 300000000 },
 };
 
 // Benchmark assets (Stocks, Commodities, Fiat, and secondary cryptos) with realistic 24/7 live movement
@@ -143,30 +238,20 @@ const BENCHMARK_ASSETS: Record<string, { price: number; change24h: number; high2
   SOYBN:  { price: 1184.00, change24h: -0.25, high24h: 1195.00, low24h: 1172.00, volume24h: 83000 },
   LIVEC:  { price: 184.80,  change24h: 0.15, high24h: 186.50, low24h: 183.00, volume24h: 29000 },
   LEAN:   { price: 92.60,   change24h: 0.55, high24h: 94.00, low24h: 91.50, volume24h: 24000 },
-
-  // ── Secondary Cryptos
-  CRO:   { price: 0.125, change24h: 1.80, high24h: 0.132, low24h: 0.120, volume24h: 28000000 },
-  HOT:   { price: 0.00224, change24h: 0.90, high24h: 0.00235, low24h: 0.00215, volume24h: 18000000 },
-  ZIL:   { price: 0.0242, change24h: -0.50, high24h: 0.0255, low24h: 0.0235, volume24h: 15000000 },
-  ENJ:   { price: 0.324, change24h: 2.10, high24h: 0.340, low24h: 0.312, volume24h: 21000000 },
-  GNO:   { price: 326.50, change24h: 0.40, high24h: 334.00, low24h: 320.00, volume24h: 8900000 },
-  RPL:   { price: 24.80, change24h: -1.20, high24h: 25.60, low24h: 24.10, volume24h: 12000000 },
-  BAL:   { price: 3.85, change24h: 1.40, high24h: 4.05, low24h: 3.70, volume24h: 9500000 },
-  YFI:   { price: 7180.00, change24h: 2.60, high24h: 7350.00, low24h: 6980.00, volume24h: 34000000 },
 };
 
 export class MarketService {
   private static cache: Map<string, AssetData> = new Map();
   private static lastCacheTime = 0;
-  private static readonly CACHE_TTL_MS = 6000; // 6-second in-memory cache to prevent upstream rate limits
+  private static readonly CACHE_TTL_MS = 15000; // 15-second in-memory cache to prevent upstream CoinGecko rate limits
   private static isFetching = false;
 
   /**
    * Refreshes the in-memory cache using redundant, cloud-friendly providers:
-   * 1. CoinGecko Simple Price API (never blocks US cloud servers / Render)
+   * 1. CoinGecko Simple Price API (all 80+ supported cryptos, never blocks US cloud servers)
    * 2. Kraken Public Ticker API (accurate 24h high/low/vol without restrictions)
    * 3. Binance Public API (best-effort; ignored if blocked)
-   * 4. Realistic benchmark assets & baseline fallbacks
+   * 4. Benchmark assets (stocks, fiat, commodities) & baseline fallbacks
    */
   private static async refreshCache(): Promise<void> {
     const now = Date.now();
@@ -236,56 +321,28 @@ export class MarketService {
     }
   }
 
-  /** Primary: CoinGecko Public Price API (never blocked on Render / US cloud) */
+  /** Primary: CoinGecko Public Price API for all supported crypto assets (never blocked on Render / US cloud) */
   private static async fetchCoinGeckoPrices(now: number): Promise<void> {
     try {
-      const ids = 'bitcoin,ethereum,solana,binancecoin,ripple,dogecoin,cardano,avalanche-2,polkadot,litecoin,chainlink,tron,the-open-network,sui,near,pepe,shiba-inu,bitcoin-cash,uniswap,cosmos,stellar,algorand,monero,filecoin,internet-computer,injective,aave';
+      const ids = Object.keys(COINGECKO_ID_MAP).join(',');
       const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) return;
       const data = await res.json();
-      const MAP: Record<string, string> = {
-        bitcoin: 'BTC',
-        ethereum: 'ETH',
-        solana: 'SOL',
-        binancecoin: 'BNB',
-        ripple: 'XRP',
-        dogecoin: 'DOGE',
-        cardano: 'ADA',
-        'avalanche-2': 'AVAX',
-        polkadot: 'DOT',
-        litecoin: 'LTC',
-        chainlink: 'LINK',
-        tron: 'TRX',
-        'the-open-network': 'TON',
-        sui: 'SUI',
-        near: 'NEAR',
-        pepe: 'PEPE',
-        'shiba-inu': 'SHIB',
-        'bitcoin-cash': 'BCH',
-        uniswap: 'UNI',
-        cosmos: 'ATOM',
-        stellar: 'XLM',
-        algorand: 'ALGO',
-        monero: 'XMR',
-        filecoin: 'FIL',
-        'internet-computer': 'ICP',
-        injective: 'INJ',
-        aave: 'AAVE',
-      };
-      for (const [id, sym] of Object.entries(MAP)) {
+      for (const [id, sym] of Object.entries(COINGECKO_ID_MAP)) {
         const item = data[id];
         if (item && typeof item.usd === 'number' && item.usd > 0) {
           const price = item.usd;
           const change24h = Number((item.usd_24h_change || 0).toFixed(2));
+          const decimals = price > 100 ? 2 : price > 1 ? 4 : 6;
           this.cache.set(sym, {
             symbol: sym,
             price,
             change24h,
-            high24h: Number((price * 1.015).toFixed(price > 100 ? 2 : 4)),
-            low24h: Number((price * 0.985).toFixed(price > 100 ? 2 : 4)),
+            high24h: Number((price * 1.015).toFixed(decimals)),
+            low24h: Number((price * 0.985).toFixed(decimals)),
             volume24h: item.usd_24h_vol || 0,
             lastUpdated: now,
           });
@@ -411,8 +468,9 @@ export class MarketService {
     for (const rawSym of symbols) {
       const sym = rawSym.trim().toUpperCase();
       if (!sym) continue;
+      const canonical = SYMBOL_ALIASES[sym] || sym;
 
-      if (['USDT', 'USDC', 'USD', 'DAI', 'BUSD'].includes(sym)) {
+      if (['USDT', 'USDC', 'USD', 'DAI', 'BUSD'].includes(canonical)) {
         result[sym] = {
           symbol: sym,
           price: 1.0,
@@ -425,12 +483,12 @@ export class MarketService {
         continue;
       }
 
-      if (this.cache.has(sym)) {
-        result[sym] = this.cache.get(sym)!;
-      } else if (BASELINE_FALLBACKS[sym]) {
-        result[sym] = { symbol: sym, ...BASELINE_FALLBACKS[sym], lastUpdated: Date.now() };
-      } else if (BENCHMARK_ASSETS[sym]) {
-        result[sym] = { symbol: sym, ...BENCHMARK_ASSETS[sym], lastUpdated: Date.now() };
+      if (this.cache.has(canonical)) {
+        result[sym] = { ...this.cache.get(canonical)!, symbol: sym };
+      } else if (BASELINE_FALLBACKS[canonical]) {
+        result[sym] = { symbol: sym, ...BASELINE_FALLBACKS[canonical], lastUpdated: Date.now() };
+      } else if (BENCHMARK_ASSETS[canonical]) {
+        result[sym] = { symbol: sym, ...BENCHMARK_ASSETS[canonical], lastUpdated: Date.now() };
       } else {
         // Unknown coin - default safe 0 or price check
         result[sym] = { symbol: sym, price: 0, change24h: 0, lastUpdated: Date.now() };

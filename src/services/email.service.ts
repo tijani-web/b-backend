@@ -109,4 +109,25 @@ export class EmailService {
       </div>`
     );
   }
+
+  static async sendSupportTicketEmail(
+    fromEmail: string,
+    subject: string,
+    message: string
+  ): Promise<void> {
+    const supportInbox = process.env.SUPPORT_EMAIL || 'support@blofinprime.com';
+    const safeSubject = subject.replace(/[<>]/g, '');
+    const safeMessage = message.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
+    await send(
+      supportInbox,
+      `[Support Ticket] ${safeSubject}`,
+      `<div style="font-family:sans-serif;padding:24px;background:#0f0f0f;color:#fff;border-radius:8px;">
+        <h2 style="color:#ff6a00;">New Support Ticket</h2>
+        <p><strong>From:</strong> ${fromEmail}</p>
+        <p><strong>Subject:</strong> ${safeSubject}</p>
+        <hr style="border-color:#222;margin:16px 0;" />
+        <p>${safeMessage}</p>
+      </div>`
+    );
+  }
 }

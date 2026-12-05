@@ -274,24 +274,15 @@ export const cancelMining = async (req: AuthRequest, res: Response): Promise<voi
         data: { status: 'CANCELLED' },
       });
 
-      const wallet = await tx.wallet.findUnique({
+      await tx.wallet.upsert({
         where: { userId_coin: { userId, coin: contract.asset } },
+        update: { balance: { increment: contract.amount } },
+        create: {
+          userId,
+          coin: contract.asset,
+          balance: contract.amount,
+        },
       });
-
-      if (wallet) {
-        await tx.wallet.update({
-          where: { id: wallet.id },
-          data: { balance: { increment: contract.amount } },
-        });
-      } else {
-        await tx.wallet.create({
-          data: {
-            userId,
-            coin: contract.asset,
-            balance: contract.amount,
-          },
-        });
-      }
 
       await tx.notification.create({
         data: {
@@ -299,7 +290,7 @@ export const cancelMining = async (req: AuthRequest, res: Response): Promise<voi
           title: 'Mining Contract Cancelled',
           message: `Your mining contract of ${Number(contract.amount)} ${contract.asset} has been cancelled and refunded to your wallet.`,
           type: 'INFO',
-          read: false,
+          isRead: false,
         },
       });
     });

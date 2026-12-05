@@ -27,6 +27,7 @@ import realEstateRoutes from './routes/realestate.routes';
 import stakeRoutes from './routes/stake.routes';
 import referralRoutes from './routes/referral.routes';
 import notificationRoutes from './routes/notification.routes';
+import supportRoutes from './routes/support.routes';
 
 // ─── Global middleware ────────────────────────────────────────────────────────
 const allowedOrigins = [
@@ -90,6 +91,7 @@ app.use('/api/real-estate', realEstateRoutes);
 app.use('/api/stake', stakeRoutes);
 app.use('/api/referrals', referralRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/support', supportRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', message: 'BlofinPrime Backend is running' });

@@ -21,7 +21,9 @@ router.get('/my', authenticate as any, async (req: Request, res: Response) => {
     const activeStakesList = stakes.filter(s => s.status === 'ACTIVE');
     const closedStakesList = stakes.filter(s => s.status === 'CLOSED');
 
-    const totalStaked = stakes.reduce((sum, s) => sum + Number(s.amount), 0);
+    const totalStaked = stakes
+      .filter(s => s.status !== 'CANCELLED')
+      .reduce((sum, s) => sum + Number(s.amount), 0);
     const activeAmount = activeStakesList.reduce((sum, s) => sum + Number(s.amount), 0);
     const closedAmount = closedStakesList.reduce((sum, s) => sum + Number(s.amount), 0);
 
@@ -139,7 +141,7 @@ router.post('/cancel/:id', authenticate as any, async (req: Request, res: Respon
           title: 'Stake Cancelled',
           message: `Your stake of ${stake.amount} ${stake.coin} has been cancelled and refunded to your wallet.`,
           type: 'INFO',
-          read: false
+          isRead: false
         }
       });
 
