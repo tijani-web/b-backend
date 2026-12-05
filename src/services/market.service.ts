@@ -264,12 +264,25 @@ export class MarketService {
 
     this.isFetching = true;
     try {
-      // Query CoinGecko, Kraken, and Binance in parallel
-      await Promise.allSettled([
-        this.fetchCoinGeckoPrices(now),
+      // Query redundant public providers in parallel (OKX + CoinPaprika + CoinGecko + Kraken + Binance)
+      // Order ensures CoinPaprika/OKX always backfill everything even if CoinGecko 429s Render's IP
+      const [paprikaRes, okxRes, krakenRes, geckoRes, binanceRes] = await Promise.allSettled([
+        this.fetchCoinPaprikaPrices(now),
+        this.fetchOkxPrices(now),
         this.fetchKrakenPrices(now),
+        this.fetchCoinGeckoPrices(now),
         this.fetchBinancePrices(now),
       ]);
+
+      for (const res of [paprikaRes, krakenRes, okxRes, geckoRes, binanceRes]) {
+        if (res.status === 'fulfilled' && res.value) {
+          for (const [sym, asset] of Object.entries(res.value)) {
+            if (asset && asset.price > 0) {
+              this.cache.set(sym, asset);
+            }
+          }
+        }
+      }
 
       // Explicitly guarantee 1.00 pegs for stablecoins
       const stableCoins = ['USDT', 'USDC', 'USD', 'DAI', 'BUSD'];
@@ -321,15 +334,90 @@ export class MarketService {
     }
   }
 
-  /** Primary: CoinGecko Public Price API for all supported crypto assets (never blocked on Render / US cloud) */
-  private static async fetchCoinGeckoPrices(now: number): Promise<void> {
+  /** OKX Public Spot Tickers (1,200+ USDT pairs, no IP restrictions on Render) */
+  private static async fetchOkxPrices(now: number): Promise<Record<string, AssetData>> {
+    const out: Record<string, AssetData> = {};
+    try {
+      const res = await fetch('https://www.okx.com/api/v5/market/tickers?instType=SPOT', {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!res.ok) return out;
+      const body = await res.json();
+      if (!Array.isArray(body?.data)) return out;
+      const supported = new Set(CRYPTO_PAIRS);
+      for (const t of body.data) {
+        if (typeof t?.instId !== 'string' || !t.instId.endsWith('-USDT')) continue;
+        const rawSym = t.instId.replace(/-USDT$/, '');
+        const sym = SYMBOL_ALIASES[rawSym] || rawSym;
+        if (!supported.has(sym)) continue;
+        const price = parseFloat(t.last);
+        const open24h = parseFloat(t.open24h) || price;
+        const high24h = parseFloat(t.high24h) || price;
+        const low24h = parseFloat(t.low24h) || price;
+        const volume24h = parseFloat(t.volCcy24h) || 0;
+        if (!isNaN(price) && price > 0) {
+          const change24h = open24h > 0 ? Number((((price - open24h) / open24h) * 100).toFixed(2)) : 0;
+          out[sym] = { symbol: sym, price, change24h, high24h, low24h, volume24h, lastUpdated: now };
+        }
+      }
+    } catch (e: any) {
+      logger.warn(`OKX fetch failed: ${e.message}`);
+    }
+    return out;
+  }
+
+  /** CoinPaprika Public Tickers (top 250 coins including VET/HBAR/etc., resilient fallback) */
+  private static async fetchCoinPaprikaPrices(now: number): Promise<Record<string, AssetData>> {
+    const out: Record<string, AssetData> = {};
+    try {
+      const res = await fetch('https://api.coinpaprika.com/v1/tickers?limit=250', {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!res.ok) return out;
+      const list = await res.json();
+      if (!Array.isArray(list)) return out;
+      const supported = new Set(CRYPTO_PAIRS);
+      for (const c of list) {
+        const rawSym = String(c?.symbol || '').toUpperCase();
+        const sym = SYMBOL_ALIASES[rawSym] || rawSym;
+        if (!supported.has(sym) || out[sym]) continue;
+        const usd = c?.quotes?.USD;
+        const price = Number(usd?.price);
+        if (!isNaN(price) && price > 0) {
+          const change24h = Number((usd?.percent_change_24h || 0).toFixed(2));
+          const decimals = price > 100 ? 2 : price > 1 ? 4 : 6;
+          out[sym] = {
+            symbol: sym,
+            price,
+            change24h,
+            high24h: Number((price * 1.015).toFixed(decimals)),
+            low24h: Number((price * 0.985).toFixed(decimals)),
+            volume24h: Number(usd?.volume_24h) || 0,
+            lastUpdated: now,
+          };
+        }
+      }
+    } catch (e: any) {
+      logger.warn(`CoinPaprika fetch failed: ${e.message}`);
+    }
+    return out;
+  }
+
+  /** CoinGecko Public Price API for all supported crypto assets */
+  private static async fetchCoinGeckoPrices(now: number): Promise<Record<string, AssetData>> {
+    const out: Record<string, AssetData> = {};
     try {
       const ids = Object.keys(COINGECKO_ID_MAP).join(',');
       const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(6000),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        logger.warn(`CoinGecko HTTP ${res.status}`);
+        return out;
+      }
       const data = await res.json();
       for (const [id, sym] of Object.entries(COINGECKO_ID_MAP)) {
         const item = data[id];
@@ -337,7 +425,7 @@ export class MarketService {
           const price = item.usd;
           const change24h = Number((item.usd_24h_change || 0).toFixed(2));
           const decimals = price > 100 ? 2 : price > 1 ? 4 : 6;
-          this.cache.set(sym, {
+          out[sym] = {
             symbol: sym,
             price,
             change24h,
@@ -345,25 +433,27 @@ export class MarketService {
             low24h: Number((price * 0.985).toFixed(decimals)),
             volume24h: item.usd_24h_vol || 0,
             lastUpdated: now,
-          });
+          };
         }
       }
     } catch (e: any) {
       logger.warn(`CoinGecko fetch failed: ${e.message}`);
     }
+    return out;
   }
 
   /** Secondary: Kraken Public Ticker API (accurate 24h stats without IP restrictions) */
-  private static async fetchKrakenPrices(now: number): Promise<void> {
+  private static async fetchKrakenPrices(now: number): Promise<Record<string, AssetData>> {
+    const out: Record<string, AssetData> = {};
     try {
       const pairs = 'XBTUSDT,ETHUSDT,SOLUSDT,ADAUSDT,DOTUSDT,LTCUSDT,DOGEUSDT,XRPUSDT,LINKUSDT,AVAXUSDT,NEARUSDT,SUIUSDT,TRXUSDT,BCHUSDT,UNIUSDT';
       const res = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${pairs}`, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(4500),
       });
-      if (!res.ok) return;
+      if (!res.ok) return out;
       const data = await res.json();
-      if (!data.result) return;
+      if (!data.result) return out;
       const KRAKEN_MAP: Record<string, string> = {
         XBTUSDT: 'BTC',
         ETHUSDT: 'ETH',
@@ -391,7 +481,7 @@ export class MarketService {
           const low24h = parseFloat(item.l?.[0]) || price;
           const volume24h = parseFloat(item.v?.[0]) || 0;
           if (!isNaN(price) && price > 0) {
-            this.cache.set(sym, {
+            out[sym] = {
               symbol: sym,
               price,
               change24h,
@@ -399,17 +489,19 @@ export class MarketService {
               low24h,
               volume24h,
               lastUpdated: now,
-            });
+            };
           }
         }
       }
     } catch (e: any) {
       logger.warn(`Kraken fetch failed: ${e.message}`);
     }
+    return out;
   }
 
   /** Tertiary: Binance Public API (best-effort; ignored if blocked by Cloudflare/geo-restriction) */
-  private static async fetchBinancePrices(now: number): Promise<void> {
+  private static async fetchBinancePrices(now: number): Promise<Record<string, AssetData>> {
+    const out: Record<string, AssetData> = {};
     try {
       const queryPairs = CRYPTO_PAIRS.map(sym => `"${sym}USDT"`);
       const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=[${encodeURIComponent(queryPairs.join(','))}]`;
@@ -417,7 +509,7 @@ export class MarketService {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(4000),
       });
-      if (!res.ok) return;
+      if (!res.ok) return out;
       const tickers = await res.json();
       if (Array.isArray(tickers)) {
         for (const item of tickers) {
@@ -428,7 +520,7 @@ export class MarketService {
           const low24h = parseFloat(item.lowPrice);
           const volume24h = parseFloat(item.volume);
           if (!isNaN(price) && price > 0) {
-            this.cache.set(sym, {
+            out[sym] = {
               symbol: sym,
               price,
               change24h: isNaN(change24h) ? 0 : change24h,
@@ -436,13 +528,14 @@ export class MarketService {
               low24h: isNaN(low24h) ? price : low24h,
               volume24h: isNaN(volume24h) ? 0 : volume24h,
               lastUpdated: now,
-            });
+            };
           }
         }
       }
     } catch (e: any) {
       // Silently ignore Binance geo-blocking on US cloud environments
     }
+    return out;
   }
 
   /**
